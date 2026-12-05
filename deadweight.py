@@ -9,7 +9,7 @@ import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Callable, Literal
@@ -26,7 +26,7 @@ except ImportError:
     sys.stderr.write("DeadWeight requires the 'rich' package.\nInstall it with: pip install rich\n")
     raise SystemExit(1)
 
-__version__ = "0.2.0"
+__version__ = "1.0.0"
 
 HEAVY_DIR_NAMES: frozenset[str] = frozenset(
     {"venv", ".venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build", ".pio"}
@@ -274,6 +274,20 @@ def read_git_info(project_path: Path) -> GitInfo:
     return GitInfo(status=status, changed=changed, last_commit=last_commit)
 
 
+def filter_projects_by_age(
+    projects: list[Project], older_than_days: int, now: datetime | None = None
+) -> list[Project]:
+    if older_than_days <= 0:
+        return projects
+    reference = now or datetime.now(timezone.utc)
+    cutoff = reference - timedelta(days=older_than_days)
+    return [
+        project
+        for project in projects
+        if project.git.last_commit is not None and project.git.last_commit < cutoff
+    ]
+
+
 def _display_name(path: Path) -> str:
     return path.name or str(path)
 
@@ -287,7 +301,9 @@ def _relative_label(path: Path, root: Path) -> str:
     return label if label != "." else _display_name(path)
 
 
-def scan(root: Path, min_size_mb: float, error_console: Console) -> ScanResult:
+def scan(
+    root: Path, min_size_mb: float, older_than_days: int, error_console: Console
+) -> ScanResult:
     try:
         with os.scandir(root) as entries:
             for _entry in entries:
@@ -324,6 +340,7 @@ def scan(root: Path, min_size_mb: float, error_console: Console) -> ScanResult:
                 progress.update(git_task, description=f"Git {escape(label)}")
                 project.git = read_git_info(project.path)
                 progress.advance(git_task)
+    projects = filter_projects_by_age(projects, older_than_days)
     return ScanResult(projects=projects, scanned_projects=len(targets))
 
 
@@ -370,7 +387,13 @@ def _heavy_cell(project: Project, limit: int = 6) -> Text:
     return cell
 
 
-def render_report(result: ScanResult, root: Path, min_size_mb: float, console: Console) -> None:
+def render_report(
+    result: ScanResult,
+    root: Path,
+    min_size_mb: float,
+    older_than_days: int,
+    console: Console,
+) -> None:
     total_bytes = sum(project.total_size for project in result.projects)
     total_dirs = sum(len(project.heavy_dirs) for project in result.projects)
     console.print()
@@ -381,6 +404,11 @@ def render_report(result: ScanResult, root: Path, min_size_mb: float, console: C
     )
     if min_size_mb > 0:
         console.print(f"[dim]Filter: artifacts ≥ {min_size_mb:g} MB[/dim]")
+    if older_than_days > 0:
+        console.print(
+            f"[dim]Filter: last commit older than "
+            f"{pluralize(older_than_days, 'day')}[/dim]"
+        )
     console.print()
     if not result.projects:
         console.print("[bold green]No heavy artifacts found.[/bold green]")
@@ -583,7 +611,9 @@ def clean_artifacts(artifacts: list[HeavyDir], root: Path, console: Console) -> 
     return 1 if failures else 0
 
 
-def build_json_report(result: ScanResult, root: Path, min_size_mb: float) -> dict[str, Any]:
+def build_json_report(
+    result: ScanResult, root: Path, min_size_mb: float, older_than_days: int
+) -> dict[str, Any]:
     projects_payload: list[dict[str, Any]] = []
     total_bytes = 0
     total_dirs = 0
@@ -624,6 +654,7 @@ def build_json_report(result: ScanResult, root: Path, min_size_mb: float) -> dic
         "scanned_projects": result.scanned_projects,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "min_size_mb": min_size_mb,
+        "older_than_days": older_than_days,
         "projects": projects_payload,
         "totals": {
             "projects": len(result.projects),
@@ -657,6 +688,16 @@ def _non_negative_float(value: str) -> float:
     return parsed
 
 
+def _non_negative_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid integer: {value}") from exc
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be zero or greater")
+    return parsed
+
+
 def _existing_directory(value: str) -> Path:
     path = Path(value).expanduser()
     try:
@@ -680,6 +721,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  deadweight\n"
             "  deadweight ~/projects\n"
             "  deadweight ~/projects --min-size 100\n"
+            "  deadweight ~/projects --older-than 180\n"
             "  deadweight ~/projects --json > report.json\n"
             "  deadweight ~/projects --clean\n"
             "  deadweight ~/projects --clean --select"
@@ -699,6 +741,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=_non_negative_float,
         default=0.0,
         help="only report heavy directories of at least this size in MB (default: 0)",
+    )
+    parser.add_argument(
+        "--older-than",
+        metavar="DAYS",
+        type=_non_negative_int,
+        default=0,
+        help="only report projects whose last commit is older than DAYS days (default: 0)",
     )
     parser.add_argument(
         "--clean",
@@ -730,12 +779,12 @@ def main(argv: list[str] | None = None) -> int:
     console = Console()
     error_console = Console(stderr=True)
     root: Path = args.path
-    result = scan(root, args.min_size, error_console)
+    result = scan(root, args.min_size, args.older_than, error_console)
     if args.as_json:
-        payload = build_json_report(result, root, args.min_size)
+        payload = build_json_report(result, root, args.min_size, args.older_than)
         write_json(payload)
         return 0
-    render_report(result, root, args.min_size, console)
+    render_report(result, root, args.min_size, args.older_than, console)
     if args.clean:
         if args.select:
             selected = select_artifacts(result.projects, console)

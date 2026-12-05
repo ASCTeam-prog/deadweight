@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +98,43 @@ class VenvDetectionTests(TempProjectTestCase):
         make_venv(env, 1000)
 
         deadweight._validate_clean_target(env, self.root)
+
+
+class AgeFilterTests(unittest.TestCase):
+    def make_project(
+        self, name: str, last_commit: datetime | None
+    ) -> deadweight.Project:
+        status = "clean" if last_commit is not None else "no-git"
+        return deadweight.Project(
+            path=Path(name),
+            heavy_dirs=[],
+            git=deadweight.GitInfo(status=status, last_commit=last_commit),
+        )
+
+    def test_filters_only_projects_with_old_commits(self) -> None:
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        old = self.make_project("old", now - timedelta(days=200))
+        recent = self.make_project("recent", now - timedelta(days=20))
+        cutoff = self.make_project("cutoff", now - timedelta(days=100))
+        no_git = self.make_project("no-git", None)
+
+        filtered = deadweight.filter_projects_by_age(
+            [old, recent, cutoff, no_git], 100, now=now
+        )
+
+        self.assertEqual(filtered, [old])
+        self.assertEqual(
+            deadweight.filter_projects_by_age([old, recent], 0, now=now),
+            [old, recent],
+        )
+
+
+class AgeFilterCliTests(TempProjectTestCase):
+    def test_older_than_rejects_invalid_values(self) -> None:
+        for value in ("-1", "1.5", "abc"):
+            with self.subTest(value=value):
+                result = self.run_cli(self.root, "--older-than", value)
+                self.assertEqual(result.returncode, 2)
 
 
 class SelectionParserTests(unittest.TestCase):

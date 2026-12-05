@@ -24,6 +24,7 @@ DeadWeight is a small CLI for developers who collect virtual environments, `node
 - Rich, colorized report with per-project and total reclaimable space.
 - Progress bar while scanning, written to `stderr` so machine-readable output stays clean.
 - `--min-size` filter to ignore the small stuff.
+- `--older-than DAYS` filter to focus on abandoned projects with stale Git history.
 - `--json` output for dashboards, scripts, and cron jobs.
 - `--clean` is opt-in and always asks for explicit confirmation first.
 - `--clean --select` shows a numbered list and deletes only the artifacts you choose.
@@ -57,16 +58,19 @@ The package exposes a single `deadweight` command:
 deadweight --help
 ```
 
+Windows users can download `deadweight-windows.exe` from the [latest GitHub Release](https://github.com/ASCTeam-prog/deadweight/releases/latest).
+
 ## Usage
 
 ```text
-deadweight [PATH] [--min-size MB] [--clean] [--select] [--json]
+deadweight [PATH] [--min-size MB] [--older-than DAYS] [--clean] [--select] [--json]
 ```
 
 | Option | Description |
 | --- | --- |
 | `PATH` | Directory to scan. Defaults to the current directory. |
 | `--min-size MB` | Only report heavy directories of at least this size (in MB). |
+| `--older-than DAYS` | Only report projects whose last commit is older than this many days. |
 | `--clean` | After the report, delete the found artifacts after confirmation. |
 | `--select` | With `--clean`, show a numbered list and delete only the selected artifacts. |
 | `--json` | Print the report as JSON instead of a table. |
@@ -89,6 +93,14 @@ deadweight ~/projects
 ```bash
 deadweight ~/projects --min-size 100
 ```
+
+### Only look at abandoned projects
+
+```bash
+deadweight ~/projects --older-than 180
+```
+
+This includes only projects whose last commit is older than 180 days. Projects without a Git repository, without commits, or with Git errors are excluded while the filter is active. The default value is `0`, which disables the filter. It also applies to `--json`, `--clean`, and `--select`.
 
 ### Export a machine-readable report
 
@@ -127,7 +139,7 @@ The final confirmation is still required, and only the selected directories are 
 ## Sample output
 
 ```text
-DeadWeight v0.2.0
+DeadWeight v1.0.0
 4 targets scanned in /home/dev/projects
 
 ┌───────────────┬───────────┬─────────────┬─────────────────────────────────────────────┬──────────┐
@@ -161,11 +173,12 @@ Can free: 5.39 GB
 ```json
 {
   "tool": "deadweight",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "scanned_path": "/home/dev/projects",
   "scanned_projects": 4,
   "generated_at": "2026-12-05T12:00:00+00:00",
   "min_size_mb": 0.0,
+  "older_than_days": 0,
   "projects": [
     {
       "name": "legacy-api",
