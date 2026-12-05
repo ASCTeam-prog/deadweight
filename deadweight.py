@@ -26,7 +26,7 @@ except ImportError:
     sys.stderr.write("DeadWeight requires the 'rich' package.\nInstall it with: pip install rich\n")
     raise SystemExit(1)
 
-__version__ = "1.0.1"
+__version__ = "1.0.2"
 
 HEAVY_DIR_NAMES: frozenset[str] = frozenset(
     {"venv", ".venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build", ".pio"}

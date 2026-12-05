@@ -3,12 +3,13 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "deadweight"
-version = "1.0.1"
+name = "deadweight-cli"
+version = "1.0.2"
 description = "Find and clean heavy build artifacts and virtual environments across your projects."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "DeadWeight contributors" }]
 keywords = [
     "cleanup",
@@ -33,6 +34,12 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = ["rich>=13.0"]
+
+[project.urls]
+Homepage = "https://github.com/ASCTeam-prog/deadweight"
+Repository = "https://github.com/ASCTeam-prog/deadweight"
+Issues = "https://github.com/ASCTeam-prog/deadweight/issues"
+Releases = "https://github.com/ASCTeam-prog/deadweight/releases"
 
 [project.scripts]
 deadweight = "deadweight:main"

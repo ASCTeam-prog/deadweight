@@ -12,7 +12,7 @@
 DeadWeight is a small CLI for developers who collect virtual environments, `node_modules`, build folders, and caches across dozens of repositories. Point it at a directory, and it shows what is heavy, how stale each project looks, and how much space you can reclaim.
 
 <p align="center">
-  <img src="assets/1.png" alt="DeadWeight terminal report showing heavy artifacts, Git status, and reclaimable space" width="100%">
+  <img src="https://raw.githubusercontent.com/ASCTeam-prog/deadweight/main/assets/1.png" alt="DeadWeight terminal report showing heavy artifacts, Git status, and reclaimable space" width="100%">
 </p>
 
 ## Features
@@ -37,6 +37,14 @@ DeadWeight is a small CLI for developers who collect virtual environments, `node
 - [rich](https://github.com/Textualize/rich) (installed automatically)
 
 ## Installation
+
+From PyPI:
+
+```bash
+pipx install deadweight-cli
+```
+
+The package is named `deadweight-cli` and installs the `deadweight` command.
 
 From a source checkout:
 
@@ -141,7 +149,7 @@ deadweight ~/projects --clean --select
 `--select` adds a numbered list of every artifact with its project and size. Enter one or more numbers separated by commas, a range such as `3-5`, a combination such as `1, 3-5`, or `all`. An empty answer cancels the cleanup.
 
 <p align="center">
-  <img src="assets/2.png" alt="DeadWeight --clean --select showing a numbered artifact list and the selection prompt" width="100%">
+  <img src="https://raw.githubusercontent.com/ASCTeam-prog/deadweight/main/assets/2.png" alt="DeadWeight --clean --select showing a numbered artifact list and the selection prompt" width="100%">
 </p>
 
 The final confirmation is still required, and only the selected directories are removed.
@@ -149,7 +157,7 @@ The final confirmation is still required, and only the selected directories are 
 ## Sample output
 
 ```text
-DeadWeight v1.0.1
+DeadWeight v1.0.2
 4 targets scanned in /home/dev/projects
 
 ┌───────────────┬───────────┬─────────────┬─────────────────────────────────────────────┬──────────┐
@@ -183,7 +191,7 @@ Can free: 5.39 GB
 ```json
 {
   "tool": "deadweight",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "scanned_path": "/home/dev/projects",
   "scanned_projects": 4,
   "generated_at": "2026-12-05T12:00:00+00:00",

@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 1, 0),
-    prodvers=(1, 0, 1, 0),
+    filevers=(1, 0, 2, 0),
+    prodvers=(1, 0, 2, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -16,13 +16,13 @@ VSVersionInfo(
         [
           StringStruct('CompanyName', 'DeadWeight contributors'),
           StringStruct('FileDescription', 'DeadWeight - terminal disk cleanup for developers'),
-          StringStruct('FileVersion', '1.0.1'),
+          StringStruct('FileVersion', '1.0.2'),
           StringStruct('InternalName', 'deadweight-windows-x64'),
           StringStruct('LegalCopyright', 'Copyright (c) 2026 DeadWeight contributors. Licensed under MIT.'),
           StringStruct('License', 'MIT'),
           StringStruct('OriginalFilename', 'deadweight-windows-x64.exe'),
           StringStruct('ProductName', 'DeadWeight'),
-          StringStruct('ProductVersion', '1.0.1')
+          StringStruct('ProductVersion', '1.0.2')
         ]
       )
     ]),
