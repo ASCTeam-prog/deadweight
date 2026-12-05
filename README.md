@@ -18,6 +18,7 @@ DeadWeight is a small CLI for developers who collect virtual environments, `node
 ## Features
 
 - Scans a directory tree for heavy artifacts: `venv`, `.venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `dist`, `build`, `.pio`.
+- Detects custom virtual environments by their `pyvenv.cfg` marker, even when the folder is named `my_env` or `atlas vpn env`.
 - Reports Git state for every project with reported artifacts: clean, dirty (with a change count), no repository, or Git error.
 - Shows the date of the last commit so you can spot abandoned projects.
 - Rich, colorized report with per-project and total reclaimable space.
@@ -25,6 +26,7 @@ DeadWeight is a small CLI for developers who collect virtual environments, `node
 - `--min-size` filter to ignore the small stuff.
 - `--json` output for dashboards, scripts, and cron jobs.
 - `--clean` is opt-in and always asks for explicit confirmation first.
+- `--clean --select` shows a numbered list and deletes only the artifacts you choose.
 - Read-only by default. Symlinks and Windows junctions are never followed.
 
 ## Requirements
@@ -58,7 +60,7 @@ deadweight --help
 ## Usage
 
 ```text
-deadweight [PATH] [--min-size MB] [--clean] [--json]
+deadweight [PATH] [--min-size MB] [--clean] [--select] [--json]
 ```
 
 | Option | Description |
@@ -66,6 +68,7 @@ deadweight [PATH] [--min-size MB] [--clean] [--json]
 | `PATH` | Directory to scan. Defaults to the current directory. |
 | `--min-size MB` | Only report heavy directories of at least this size (in MB). |
 | `--clean` | After the report, delete the found artifacts after confirmation. |
+| `--select` | With `--clean`, show a numbered list and delete only the selected artifacts. |
 | `--json` | Print the report as JSON instead of a table. |
 | `--version` | Print the version and exit. |
 
@@ -105,12 +108,40 @@ deadweight ~/projects --clean
 Delete 14 directories and free 6.4 GB? [y/n] (n):
 ```
 
-Nothing is deleted unless you answer `y`. Every target is re-checked before removal: it must still be one of the known artifact directory names and must live inside the scanned root.
+Nothing is deleted unless you answer `y`. Every target is re-checked before removal: it must still be a known artifact directory or a valid virtual environment, and it must live inside the scanned root.
+
+### Choose exactly what to clean
+
+```bash
+deadweight ~/projects --clean --select
+```
+
+`--select` adds a numbered list of every artifact with its project and size. Enter one or more numbers separated by commas, a range such as `3-5`, a combination such as `1, 3-5`, or `all`. An empty answer cancels the cleanup.
+
+```text
+Select directories to delete
+Enter comma-separated numbers, ranges (for example 1, 3-5), or all. Leave empty to cancel.
+
+┌───┬───────────────┬──────────────────────┬──────────┐
+│ # │ Project       │ Artifact             │     Size │
+├───┼───────────────┼──────────────────────┼──────────┤
+│ 1 │ legacy-api    │ .venv                │   1.2 GB │
+│ 2 │ web-dashboard │ node_modules         │ 840.1 MB │
+│ 3 │ web-dashboard │ dist                 │  45.7 MB │
+└───┴───────────────┴──────────────────────┴──────────┘
+
+Selection: 1, 3
+2 directories selected · 1.2 GB
+
+Delete 2 directories and free 1.2 GB? [y/n] (n):
+```
+
+The final confirmation is still required, and only the selected directories are removed.
 
 ## Sample output
 
 ```text
-DeadWeight v0.1.0
+DeadWeight v0.2.0
 4 targets scanned in /home/dev/projects
 
 ┌───────────────┬───────────┬─────────────┬─────────────────────────────────────────────┬──────────┐
@@ -134,7 +165,8 @@ Can free: 5.39 GB
 
 - If the scanned directory is a Git repository, it is treated as **one project**. Artifacts are searched recursively, but `.git`, symlinks, and junctions are skipped.
 - Otherwise, every first-level subdirectory is treated as a separate project.
-- Heavy directories found directly in the scanned root are reported under the root folder's own name.
+- Any directory containing a `pyvenv.cfg` file is treated as a virtual environment, even if its name is not `venv` or `.venv` (for example, `my_env` or `atlas vpn env`).
+- Artifacts found directly in the scanned root, including custom environments, are reported under the root folder's own name instead of being treated as projects.
 - Found artifact directories are never traversed further, so nested caches are counted once and their parent's size wins.
 - Projects with no artifacts above the size threshold are omitted from the report.
 
@@ -143,7 +175,7 @@ Can free: 5.39 GB
 ```json
 {
   "tool": "deadweight",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "scanned_path": "/home/dev/projects",
   "scanned_projects": 4,
   "generated_at": "2026-12-05T12:00:00+00:00",
@@ -186,8 +218,9 @@ The `totals.reclaimable_gb` field makes it easy to feed the result into dashboar
 
 - DeadWeight is **read-only by default**.
 - Deletion requires both `--clean` and a `y` answer to the confirmation prompt.
+- `--select` is only accepted together with `--clean`, and the final confirmation is still mandatory.
 - `--clean` and `--json` cannot be combined, so a prompt can never corrupt JSON output.
-- Only the known artifact directory names are eligible for deletion.
+- Only known artifact directory names or directories containing a valid `pyvenv.cfg` marker are eligible for deletion.
 - Symlinks, junctions, unreadable directories, and locked files do not crash the scan; they are skipped or reported.
 - The last line of defense: every deletion target is verified to be inside the scanned root.
 
@@ -199,9 +232,10 @@ cd deadweight
 pip install -e .
 python deadweight.py --help
 python deadweight.py . --min-size 10
+python -m unittest discover -s tests -v
 ```
 
-Run a scan against a scratch directory before trying `--clean` on real projects.
+The test suite creates disposable projects in a temporary directory, including custom-named virtual environments, and exercises selective cleanup. Run a manual scan against a scratch directory before trying `--clean` on real projects.
 
 ## License
 

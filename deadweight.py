@@ -19,19 +19,20 @@ try:
     from rich.console import Console
     from rich.markup import escape
     from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
-    from rich.prompt import Confirm
+    from rich.prompt import Confirm, Prompt
     from rich.table import Table
     from rich.text import Text
 except ImportError:
     sys.stderr.write("DeadWeight requires the 'rich' package.\nInstall it with: pip install rich\n")
     raise SystemExit(1)
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 HEAVY_DIR_NAMES: frozenset[str] = frozenset(
     {"venv", ".venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build", ".pio"}
 )
 IGNORED_DIR_NAMES: frozenset[str] = HEAVY_DIR_NAMES | {".git"}
+VENV_MARKER = "pyvenv.cfg"
 
 GitStatus = Literal["clean", "dirty", "no-git", "error"]
 
@@ -124,6 +125,19 @@ def _is_link_path(path: Path) -> bool:
         return True
 
 
+def _is_venv_dir(path: Path) -> bool:
+    if path.name == ".git":
+        return False
+    try:
+        return (path / VENV_MARKER).is_file()
+    except OSError:
+        return False
+
+
+def _is_artifact_dir(path: Path) -> bool:
+    return path.name in HEAVY_DIR_NAMES or _is_venv_dir(path)
+
+
 def _iter_subdirectories(directory: Path) -> list[Path]:
     subdirectories: list[Path] = []
     try:
@@ -167,16 +181,17 @@ def directory_size(path: Path) -> int:
 def discover_targets(root: Path) -> list[ScanTarget]:
     if (root / ".git").exists():
         return [ScanTarget(path=root, recursive=True)]
-    children = [
-        child for child in _iter_subdirectories(root) if child.name not in IGNORED_DIR_NAMES
+    children = _iter_subdirectories(root)
+    project_children = [
+        child
+        for child in children
+        if child.name not in IGNORED_DIR_NAMES and not _is_venv_dir(child)
     ]
-    has_root_heavy = any(
-        (root / name).is_dir() and not (root / name).is_symlink() for name in HEAVY_DIR_NAMES
-    )
+    has_root_heavy = any(_is_artifact_dir(child) for child in children)
     targets: list[ScanTarget] = []
     if has_root_heavy:
         targets.append(ScanTarget(path=root, recursive=False))
-    targets.extend(ScanTarget(path=child, recursive=True) for child in children)
+    targets.extend(ScanTarget(path=child, recursive=True) for child in project_children)
     if not targets:
         targets.append(ScanTarget(path=root, recursive=False))
     return targets
@@ -189,7 +204,7 @@ def find_heavy_dirs(base: Path, recursive: bool, min_size_bytes: int) -> list[He
         while stack:
             current = stack.pop()
             for child in _iter_subdirectories(current):
-                if child.name in HEAVY_DIR_NAMES:
+                if _is_artifact_dir(child):
                     size = directory_size(child)
                     if size >= min_size_bytes:
                         found.append(HeavyDir(path=child, size=size))
@@ -206,9 +221,9 @@ def find_heavy_dirs(base: Path, recursive: bool, min_size_bytes: int) -> list[He
                             continue
                     except OSError:
                         continue
-                    if entry.name not in HEAVY_DIR_NAMES:
-                        continue
                     path = Path(entry.path)
+                    if not _is_artifact_dir(path):
+                        continue
                     size = directory_size(path)
                     if size >= min_size_bytes:
                         found.append(HeavyDir(path=path, size=size))
@@ -411,7 +426,7 @@ def render_report(result: ScanResult, root: Path, min_size_mb: float, console: C
 
 
 def _validate_clean_target(target: Path, root: Path) -> None:
-    if target.name not in HEAVY_DIR_NAMES:
+    if target.name not in HEAVY_DIR_NAMES and not _is_venv_dir(target):
         raise OSError(f"refusing to delete unexpected directory: {target}")
     if _is_link_path(target):
         raise OSError(f"refusing to delete link or reparse point: {target}")
@@ -431,8 +446,98 @@ def _retry_with_write_permission(
     function(path)
 
 
-def clean_artifacts(projects: list[Project], root: Path, console: Console) -> int:
-    artifacts = [artifact for project in projects for artifact in project.heavy_dirs]
+def _artifact_entries(projects: list[Project]) -> list[tuple[Project, HeavyDir]]:
+    return [
+        (project, artifact)
+        for project in projects
+        for artifact in project.heavy_dirs
+    ]
+
+
+def parse_selection(raw: str, count: int) -> list[int]:
+    text = raw.strip().lower()
+    if not text:
+        return []
+    if text == "all":
+        return list(range(1, count + 1))
+    selected: set[int] = set()
+    for chunk in text.split(","):
+        token = chunk.strip()
+        if not token:
+            raise ValueError("empty item in selection")
+        if "-" in token:
+            parts = [part.strip() for part in token.split("-")]
+            if len(parts) != 2 or not all(part.isdigit() for part in parts):
+                raise ValueError(f"invalid range: {token}")
+            start, end = int(parts[0]), int(parts[1])
+            if start > end:
+                raise ValueError(f"range starts after it ends: {token}")
+            if start < 1 or end > count:
+                raise ValueError(f"numbers must be between 1 and {count}")
+            selected.update(range(start, end + 1))
+        else:
+            if not token.isdigit():
+                raise ValueError(f"not a number or range: {token}")
+            number = int(token)
+            if number < 1 or number > count:
+                raise ValueError(f"numbers must be between 1 and {count}")
+            selected.add(number)
+    return sorted(selected)
+
+
+def select_artifacts(projects: list[Project], console: Console) -> list[HeavyDir] | None:
+    entries = _artifact_entries(projects)
+    if not entries:
+        return []
+    table = Table(
+        box=box.ROUNDED,
+        header_style="bold cyan",
+        border_style="grey37",
+        expand=True,
+    )
+    table.add_column("#", justify="right", style="cyan", no_wrap=True)
+    table.add_column("Project", style="bold", overflow="fold", max_width=24)
+    table.add_column("Artifact", style="magenta", overflow="fold", ratio=2, min_width=12)
+    table.add_column("Size", justify="right", no_wrap=True)
+    for index, (project, artifact) in enumerate(entries, start=1):
+        table.add_row(
+            str(index),
+            _display_name(project.path),
+            _artifact_label(artifact, project.path),
+            format_size(artifact.size),
+        )
+    console.print()
+    console.print("[bold]Select directories to delete[/bold]")
+    console.print(
+        "[dim]Enter comma-separated numbers, ranges (for example 1, 3-5), "
+        "or all. Leave empty to cancel.[/dim]"
+    )
+    console.print()
+    console.print(table)
+    console.print()
+    while True:
+        try:
+            raw = Prompt.ask("Selection", console=console)
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[yellow]Cleanup cancelled.[/yellow]")
+            return None
+        try:
+            numbers = parse_selection(raw, len(entries))
+        except ValueError as exc:
+            console.print(f"[red]Invalid selection:[/red] {escape(str(exc))}")
+            continue
+        if not numbers:
+            console.print("[yellow]No selection. Cleanup cancelled.[/yellow]")
+            return None
+        artifacts = [entries[number - 1][1] for number in numbers]
+        console.print(
+            f"[dim]{pluralize(len(artifacts), 'directory', 'directories')} selected · "
+            f"{format_size(sum(item.size for item in artifacts))}[/dim]"
+        )
+        return artifacts
+
+
+def clean_artifacts(artifacts: list[HeavyDir], root: Path, console: Console) -> int:
     total_bytes = sum(item.size for item in artifacts)
     if not artifacts:
         console.print("[green]Nothing to clean.[/green]")
@@ -576,7 +681,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  deadweight ~/projects\n"
             "  deadweight ~/projects --min-size 100\n"
             "  deadweight ~/projects --json > report.json\n"
-            "  deadweight ~/projects --clean"
+            "  deadweight ~/projects --clean\n"
+            "  deadweight ~/projects --clean --select"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -600,6 +706,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="interactively delete found artifacts after confirmation",
     )
     parser.add_argument(
+        "--select",
+        action="store_true",
+        help="choose which artifacts to delete from a numbered list (requires --clean)",
+    )
+    parser.add_argument(
         "--json",
         dest="as_json",
         action="store_true",
@@ -614,6 +725,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.clean and args.as_json:
         parser.error("--clean cannot be combined with --json")
+    if args.select and not args.clean:
+        parser.error("--select requires --clean")
     console = Console()
     error_console = Console(stderr=True)
     root: Path = args.path
@@ -624,7 +737,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     render_report(result, root, args.min_size, console)
     if args.clean:
-        return clean_artifacts(result.projects, root, console)
+        if args.select:
+            selected = select_artifacts(result.projects, console)
+            if selected is None:
+                return 0
+        else:
+            selected = [artifact for _, artifact in _artifact_entries(result.projects)]
+        return clean_artifacts(selected, root, console)
     return 0
 
 
