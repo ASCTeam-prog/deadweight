@@ -1,19 +1,19 @@
+<p align="center">
+  <a href="https://www.python.org/"><img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square"></a>
+  <a href="#usage"><img alt="CLI" src="https://img.shields.io/badge/CLI-Rich-8A2BE2?style=flat-square&logo=gnubash&logoColor=white"></a>
+  <a href="#safety"><img alt="Zero-Risk" src="https://img.shields.io/badge/Zero--Risk-read--only%20by%20default-0ea5e9?style=flat-square"></a>
+</p>
+
 # DeadWeight
 
 **Find the dead weight in your projects before it eats your disk.**
 
 DeadWeight is a small CLI for developers who collect virtual environments, `node_modules`, build folders, and caches across dozens of repositories. Point it at a directory, and it shows what is heavy, how stale each project looks, and how much space you can reclaim.
 
-```
-   _                     _
-  | |                   | |
-  | |     ___  __ _  __| |__      __ _  __ _  __ _| |_
-  | |    / _ \/ _` |/ _` |\ \ /\ / / _` |/ _` |/ _` | __|
-  | |___|  __/ (_| | (_| | \ V  V / (_| | (_| | (_| | |_
-  \_____/\___|\__,_|\__,_|  \_/\_/ \__,_|\__, |\__,_|\__|
-                                          __/ |
-                                         |___/
-```
+<p align="center">
+  <img src="assets/1.png" alt="DeadWeight terminal report showing heavy artifacts, Git status, and reclaimable space" width="100%">
+</p>
 
 ## Features
 
@@ -40,7 +40,7 @@ DeadWeight is a small CLI for developers who collect virtual environments, `node
 From a source checkout:
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/ASCTeam-prog/deadweight.git
 cd deadweight
 pipx install .
 ```
@@ -118,23 +118,9 @@ deadweight ~/projects --clean --select
 
 `--select` adds a numbered list of every artifact with its project and size. Enter one or more numbers separated by commas, a range such as `3-5`, a combination such as `1, 3-5`, or `all`. An empty answer cancels the cleanup.
 
-```text
-Select directories to delete
-Enter comma-separated numbers, ranges (for example 1, 3-5), or all. Leave empty to cancel.
-
-┌───┬───────────────┬──────────────────────┬──────────┐
-│ # │ Project       │ Artifact             │     Size │
-├───┼───────────────┼──────────────────────┼──────────┤
-│ 1 │ legacy-api    │ .venv                │   1.2 GB │
-│ 2 │ web-dashboard │ node_modules         │ 840.1 MB │
-│ 3 │ web-dashboard │ dist                 │  45.7 MB │
-└───┴───────────────┴──────────────────────┴──────────┘
-
-Selection: 1, 3
-2 directories selected · 1.2 GB
-
-Delete 2 directories and free 1.2 GB? [y/n] (n):
-```
+<p align="center">
+  <img src="assets/2.png" alt="DeadWeight --clean --select showing a numbered artifact list and the selection prompt" width="100%">
+</p>
 
 The final confirmation is still required, and only the selected directories are removed.
 
@@ -227,7 +213,7 @@ The `totals.reclaimable_gb` field makes it easy to feed the result into dashboar
 ## Development
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/ASCTeam-prog/deadweight.git
 cd deadweight
 pip install -e .
 python deadweight.py --help
