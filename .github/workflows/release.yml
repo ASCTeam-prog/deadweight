@@ -9,8 +9,25 @@ permissions:
   contents: write
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  build:
+    name: Build ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: deadweight-windows-x64
+            asset: deadweight-windows-x64.exe
+            extra_args: --icon=assets/icon.ico --version-file=version_info.txt
+          - os: ubuntu-latest
+            name: deadweight-linux-x64
+            asset: deadweight-linux-x64
+            extra_args: ""
+          - os: macos-latest
+            name: deadweight-macos-arm64
+            asset: deadweight-macos-arm64
+            extra_args: ""
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,14 +45,32 @@ jobs:
 
       - name: Build executable
         run: >
-          python -m PyInstaller --onefile --name deadweight-windows
-          --collect-all rich --clean --noconfirm deadweight.py
+          python -m PyInstaller --onefile --name "${{ matrix.name }}"
+          --collect-all rich --clean --noconfirm ${{ matrix.extra_args }} deadweight.py
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: DeadWeight ${{ github.ref_name }}
-          files: dist/deadweight-windows.exe
+          files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true
         env:

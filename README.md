@@ -58,7 +58,17 @@ The package exposes a single `deadweight` command:
 deadweight --help
 ```
 
-Windows users can download `deadweight-windows.exe` from the [latest GitHub Release](https://github.com/ASCTeam-prog/deadweight/releases/latest).
+## Binary Downloads
+
+Prebuilt one-file binaries for every supported platform are attached to each [GitHub Release](https://github.com/ASCTeam-prog/deadweight/releases/latest):
+
+| Platform | Download |
+| --- | --- |
+| Windows x64 | [`deadweight-windows-x64.exe`](https://github.com/ASCTeam-prog/deadweight/releases/latest/download/deadweight-windows-x64.exe) |
+| Linux x64 | [`deadweight-linux-x64`](https://github.com/ASCTeam-prog/deadweight/releases/latest/download/deadweight-linux-x64) |
+| macOS arm64 | [`deadweight-macos-arm64`](https://github.com/ASCTeam-prog/deadweight/releases/latest/download/deadweight-macos-arm64) |
+
+On Linux and macOS, make the downloaded file executable with `chmod +x <file>` before running it. If macOS Gatekeeper blocks the unsigned binary, remove the quarantine flag with `xattr -d com.apple.quarantine <file>`.
 
 ## Usage
 
@@ -139,7 +149,7 @@ The final confirmation is still required, and only the selected directories are 
 ## Sample output
 
 ```text
-DeadWeight v1.0.0
+DeadWeight v1.0.1
 4 targets scanned in /home/dev/projects
 
 ┌───────────────┬───────────┬─────────────┬─────────────────────────────────────────────┬──────────┐
@@ -173,7 +183,7 @@ Can free: 5.39 GB
 ```json
 {
   "tool": "deadweight",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "scanned_path": "/home/dev/projects",
   "scanned_projects": 4,
   "generated_at": "2026-12-05T12:00:00+00:00",
